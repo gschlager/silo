@@ -353,6 +353,8 @@ func (s *Server) uiContainerAction(ctx context.Context, name, action string) err
 	case "stop":
 		return incus.Stop(ctx, srv, name)
 	case "restart":
+		// Also drops host ports the config no longer has.
+		s.uiSyncPorts(ctx, name)
 		return incus.Restart(ctx, srv, name)
 	}
 	return errStatus(http.StatusNotFound, "unknown action %q", action)
@@ -622,7 +624,8 @@ func (s *Server) fillContainer(ctx context.Context, srv incuscli.InstanceServer,
 	for _, p := range cfg.Ports {
 		cp, ok1 := p.ContainerPort()
 		hp, ok2 := p.HostPort()
-		if ok1 && ok2 {
+		// An http: port without a host port is only in the URLs.
+		if ok1 && ok2 && hp != 0 {
 			c.Ports = append(c.Ports, uiPort{Container: cp, Host: hp, Name: p.Name, HTTP: p.HTTP})
 		}
 	}

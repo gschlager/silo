@@ -126,6 +126,8 @@ func newStatusCmd() *cobra.Command {
 					parts := strings.SplitN(p.Spec, ":", 2)
 					if len(parts) == 2 {
 						fmt.Printf("  container:%s → localhost:%s%s\n", parts[0], parts[1], suffix)
+					} else if p.HTTP {
+						fmt.Printf("  container:%s%s\n", p.Spec, suffix)
 					} else {
 						fmt.Printf("  %s%s\n", p.Spec, suffix)
 					}

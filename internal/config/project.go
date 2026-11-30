@@ -117,13 +117,15 @@ type DaemonConfig struct {
 //	ports:
 //	  - 5432:15432
 //	  - name: web
-//	    port: 9292:9292
+//	    port: 9292
 //	    http: true
 type PortForward struct {
 	Name string // optional label; drives status display and the device name
 	Spec string // "container:host" or "container"
-	// HTTP marks the forward as a web server, so `silo status --json` reports
-	// a URL for it. Ports without it (e.g. Postgres) are just forwards.
+	// HTTP marks the forward as a web server: the silo service serves it at a
+	// <project>.localhost name. With only a container port in Spec it gets no
+	// host port, so it can't clash with other containers or host processes.
+	// Ports without it (e.g. Postgres) are just forwards.
 	HTTP bool
 	// Daemon is the daemon this forward belongs to. Not read from YAML; Merge
 	// sets it from the daemons: block, including when a top-level entry
@@ -177,12 +179,16 @@ func (p PortForward) ContainerPort() (int, bool) {
 	return containerPort(p.Spec)
 }
 
-// HostPort returns the host side of the spec ("3000" means the same port on
-// both sides), or false if malformed.
+// HostPort returns the host side of the spec, or false if malformed. "3000"
+// means the same port on both sides, except for an http: forward: that one is
+// only reachable at its .localhost name and has no host port (0).
 func (p PortForward) HostPort() (int, bool) {
 	field := p.Spec
 	if i := strings.IndexByte(field, ':'); i >= 0 {
 		field = field[i+1:]
+	} else if p.HTTP {
+		_, ok := containerPort(field)
+		return 0, ok
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(field))
 	if err != nil {
@@ -449,7 +455,6 @@ type HTTPRoute struct {
 	Host          string // e.g. "myapp.localhost"
 	Name          string // the forward's name, may be empty
 	ContainerPort int
-	HostPort      int
 }
 
 // HTTPRoutes returns the .localhost names of the project's http: forwards.
@@ -464,9 +469,8 @@ func (m *MergedConfig) HTTPRoutes() []HTTPRoute {
 		if !p.HTTP {
 			continue
 		}
-		cp, ok1 := p.ContainerPort()
-		hp, ok2 := p.HostPort()
-		if !ok1 || !ok2 {
+		cp, ok := p.ContainerPort()
+		if !ok {
 			continue
 		}
 		host := label
@@ -479,7 +483,7 @@ func (m *MergedConfig) HTTPRoutes() []HTTPRoute {
 			}
 			host = label + "-" + suffix
 		}
-		routes = append(routes, HTTPRoute{Host: host + ".localhost", Name: p.Name, ContainerPort: cp, HostPort: hp})
+		routes = append(routes, HTTPRoute{Host: host + ".localhost", Name: p.Name, ContainerPort: cp})
 	}
 	return routes
 }

@@ -500,9 +500,9 @@ func TestHTTPRoutes(t *testing.T) {
 
 	got := m.HTTPRoutes()
 	want := []HTTPRoute{
-		{Host: "myapp.localhost", Name: "web", ContainerPort: 3000, HostPort: 3000},
-		{Host: "myapp-admin-ui.localhost", Name: "Admin UI", ContainerPort: 9292, HostPort: 19292},
-		{Host: "myapp-4000.localhost", ContainerPort: 4000, HostPort: 4000},
+		{Host: "myapp.localhost", Name: "web", ContainerPort: 3000},
+		{Host: "myapp-admin-ui.localhost", Name: "Admin UI", ContainerPort: 9292},
+		{Host: "myapp-4000.localhost", ContainerPort: 4000},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("routes = %+v", got)

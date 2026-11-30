@@ -127,7 +127,7 @@ func hostURL(raw string, ports []config.PortForward, proxyURL func(containerPort
 	for _, p := range ports {
 		cp, ok1 := p.ContainerPort()
 		hp, ok2 := p.HostPort()
-		if ok1 && ok2 && cp == cport {
+		if ok1 && ok2 && hp != 0 && cp == cport {
 			u.Host = net.JoinHostPort("localhost", strconv.Itoa(hp))
 			return u.String(), nil
 		}

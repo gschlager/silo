@@ -28,7 +28,7 @@ type daemonReport struct {
 
 type portReport struct {
 	Container int     `json:"container"`
-	Host      int     `json:"host"`
+	Host      *int    `json:"host"` // null for an http: port without a host port
 	Name      *string `json:"name"`
 	Daemon    *string `json:"daemon"`
 	HTTP      bool    `json:"http"`
@@ -44,7 +44,8 @@ type portReport struct {
 // already forwards is listed with that entry's host port.
 //
 // With the silo service running (proxy not nil), an http: forward's URL is
-// its <project>.localhost name.
+// its <project>.localhost name. Without the service, an http: forward that has
+// no host port has no URL.
 func buildStatusReport(cfg *config.MergedConfig, exists, running bool, states map[string]string, proxy *svcapi.ProxyInfo) statusReport {
 	r := statusReport{
 		Container: cfg.ContainerName,
@@ -66,9 +67,14 @@ func buildStatusReport(cfg *config.MergedConfig, exists, running bool, states ma
 		if !ok1 || !ok2 {
 			continue // malformed; `silo up` reports these
 		}
-		pr := portReport{Container: cp, Host: hp, Name: optString(p.Name), Daemon: optString(p.Daemon), HTTP: p.HTTP}
+		pr := portReport{Container: cp, Name: optString(p.Name), Daemon: optString(p.Daemon), HTTP: p.HTTP}
+		if hp != 0 {
+			pr.Host = &hp
+		}
 		if p.HTTP {
-			pr.URL = optString(fmt.Sprintf("http://localhost:%d/", hp))
+			if hp != 0 {
+				pr.URL = optString(fmt.Sprintf("http://localhost:%d/", hp))
+			}
 			if proxy != nil {
 				if host, ok := routeHost(cfg, cp, proxy); ok {
 					if u := proxy.URL(host, false); u != "" {

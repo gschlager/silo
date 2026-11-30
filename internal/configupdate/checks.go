@@ -447,7 +447,8 @@ func (c *checker) httpPorts() ([]Suggestion, error) {
 		s, err := c.suggestion("http-"+it.where+"-"+strconv.Itoa(it.port),
 			"Mark port "+label+" as http: true",
 			"It looks like a web server. With http: true the silo service serves it at a <project>.localhost name, with HTTPS, and the web UI links to it. "+
-				"The first http: port of a project gets <project>.localhost itself.",
+				"The first http: port of a project gets <project>.localhost itself. "+
+				"An http: port without a host port (just 3000, not 3000:13000) isn't forwarded to localhost anymore, so it can't clash with other projects.",
 			func(d *doc) error { return d.markHTTP(it.where, it.index) })
 		if err != nil {
 			return nil, err

@@ -98,7 +98,8 @@ env:
   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/lib64/chromium-browser/headless_shell
 
 # http: true gives a port a .localhost name. The first one (by daemon name)
-# is discourse.localhost, the others discourse-<daemon>.localhost.
+# is discourse.localhost, the others discourse-<daemon>.localhost. Without a
+# host port (e.g. "3000:13000") they don't take a port on the host.
 daemons:
   mailhog:
     cmd: ~/bin/mailhog

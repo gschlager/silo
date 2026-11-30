@@ -147,7 +147,8 @@ reset:
 update:
   - sudo dnf update -y
 
-# Port forwards (container_port:host_port, or just port for same on both sides)
+# Port forwards (container_port:host_port, or just port for same on both sides,
+# except for http: ports, see below)
 # Ports can also be defined on daemons (see below). A port declared both here
 # and on a daemon is forwarded once; the entry in this section wins, so it
 # controls the host-side mapping. It's still listed under that daemon in
@@ -157,9 +158,11 @@ ports:
   # Forwards can be named — the name shows up in `silo status` and is used for
   # the Incus device name (handy when a forward fails to start). `http: true`
   # marks a web server: it gets http(s)://<project>.localhost (see ".localhost
-  # URLs") and `silo status --json` reports the URL:
+  # URLs") and `silo status --json` reports the URL. With only the container
+  # port it doesn't take a port on the host, so it can't clash with other
+  # projects. Write 9292:19292 if you also want localhost:19292.
   - name: web
-    port: 9292:9292
+    port: 9292
     http: true
 
 # Environment variables
@@ -180,7 +183,7 @@ daemons:
   rails:
     cmd: bin/rails server -b 0.0.0.0
     ports:
-      - port: "3000:13000"
+      - port: "3000"
         http: true            # <project>-rails.localhost
   sidekiq:
     cmd: bundle exec sidekiq
@@ -219,7 +222,7 @@ All fields are optional. Setup commands run as the `dev` user with a login shell
 - an older release of the default image (`fedora/44` while the default is `fedora/45`)
 - `mounts:`, which project files can't declare anymore: they move to `project_mounts` in the global config
 - `git.credential` and `tools.<name>.credential`: they move to [secrets.yml](#secrets) as the same environment variables, which keeps them out of the repo and out of the agent's reach. silo refuses to start a project that still has them, like it does for `mounts:`
-- port forwards on a usual web server port (3000, 4200, 5173, 8080, ...) without `http: true`, so they get a [`.localhost` name](#the-silo-service)
+- port forwards on a usual web server port (3000, 4200, 5173, 8080, ...) without `http: true`, so they get a [`.localhost` name](#the-silo-service). A forward like `3000` then stops using port 3000 on the host
 - keys silo doesn't know (anymore): `docker: true` becomes `nesting: true`, a typo like `deamons:` becomes `daemons:`, and anything else is offered for removal (default no)
 
 Comments and formatting stay as they are; only the affected lines change. `--dry-run` only shows the suggestions, `--yes` applies them without asking (except removing unknown keys). `silo up` prints one line when there's something to update.
@@ -773,6 +776,8 @@ Every `http: true` port forward gets a name under `.localhost`, served by the se
 
 - the first one is `http://<project>.localhost` (and `https://`)
 - the others get the forward's name (or container port) appended: `http://<project>-admin.localhost`
+
+An `http: true` forward with only the container port (`port: "3000"`) is only reachable at its `.localhost` name and takes no port on the host, so several projects can all run a web server on 3000, and nothing on the host blocks them. Give it a host port (`3000:13000`) if something needs a fixed `localhost` URL too, like an OAuth callback. `silo up` (or starting or restarting the container in the web UI) removes host ports the config doesn't have anymore.
 
 Browsers resolve every name under `.localhost` to the loopback address on their own, and so does systemd-resolved, so there's no DNS to set up. The proxy keeps the `.localhost` name in the `Host` header (Rails, Vite and others allow `.localhost` by default) and supports WebSockets and streaming, so HMR works. For every `http: true` forward, `silo up` adds an Incus proxy device that listens on a Unix socket in `$XDG_RUNTIME_DIR/silo/http/` (only yours) and connects to the port on the container's own localhost, so dev servers that only listen on 127.0.0.1 work too. The proxy only connects to those sockets, never to a host port from `.silo.yml`, so a project can't point its name at another service on your machine. Run `silo up` once in existing projects to get the sockets.
 

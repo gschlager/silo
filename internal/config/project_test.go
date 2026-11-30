@@ -339,6 +339,28 @@ func TestPortForwardDeviceName(t *testing.T) {
 	}
 }
 
+func TestPortForwardHostPort(t *testing.T) {
+	cases := []struct {
+		pf   PortForward
+		want int
+		ok   bool
+	}{
+		{PortForward{Spec: "5432:15432"}, 15432, true},
+		{PortForward{Spec: "3000"}, 3000, true},
+		// An http: forward with only a container port is only reachable at
+		// its .localhost name.
+		{PortForward{Spec: "3000", HTTP: true}, 0, true},
+		{PortForward{Spec: "3000:13000", HTTP: true}, 13000, true},
+		{PortForward{Spec: "web", HTTP: true}, 0, false},
+		{PortForward{Spec: "3000:"}, 0, false},
+	}
+	for _, c := range cases {
+		if got, ok := c.pf.HostPort(); got != c.want || ok != c.ok {
+			t.Errorf("HostPort(%#v) = %d, %v, want %d, %v", c.pf, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 func TestPortForwardMarshalRoundTrip(t *testing.T) {
 	cfg := ProjectConfig{
 		Ports: []PortForward{{Spec: "5432:15432"}, {Name: "web", Spec: "9292:9292"}},

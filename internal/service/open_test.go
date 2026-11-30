@@ -16,6 +16,7 @@ func TestHostURL(t *testing.T) {
 	ports := []config.PortForward{
 		{Spec: "3000"},
 		{Spec: "5432:15432"},
+		{Spec: "8025", HTTP: true}, // only at its .localhost name
 	}
 	tests := []struct {
 		in, want, err string
@@ -25,6 +26,7 @@ func TestHostURL(t *testing.T) {
 		{in: "http://127.0.0.1:5432/", want: "http://localhost:15432/"},
 		{in: "http://0.0.0.0:3000", want: "http://localhost:3000"},
 		{in: "http://localhost:4000/", err: "isn't forwarded"},
+		{in: "http://localhost:8025/", err: "isn't forwarded"},
 		{in: "https://myapp.localhost/x", want: "https://myapp.localhost/x"},
 		{in: "file:///etc/passwd", err: "only http and https"},
 		{in: "javascript:alert(1)", err: "only http and https"},

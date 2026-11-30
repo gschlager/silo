@@ -69,3 +69,14 @@ func TestStatusJSONWithProxy(t *testing.T) {
 		t.Errorf("ports = %+v", r.Ports)
 	}
 }
+
+// An http: port with only a container port has no host port, so without the
+// silo service there's no URL either.
+func TestStatusJSONWithoutHostPort(t *testing.T) {
+	project := &config.ProjectConfig{Ports: []config.PortForward{{Spec: "3000", HTTP: true}}}
+	cfg := config.Merge(&config.GlobalConfig{Shell: "bash", User: "dev"}, project, "/tmp/myapp")
+	r := buildStatusReport(cfg, true, true, nil, nil)
+	if len(r.Ports) != 1 || r.Ports[0].Container != 3000 || r.Ports[0].Host != nil || r.Ports[0].URL != nil {
+		t.Errorf("ports = %+v", r.Ports)
+	}
+}
