@@ -191,15 +191,22 @@ func injectDaemonEnv(ctx context.Context, server incuscli.InstanceServer, cfg *c
 	if err != nil {
 		return err
 	}
-	if len(env) == 0 {
-		return nil
-	}
-
-	if _, err := incus.ExecWithStdin(ctx, server, cfg.ContainerName, incus.ExecOpts{},
-		incus.SuUserManager(cfg.User, "sh -s"), []byte(envInjectionScript(env))); err != nil {
+	if err := InjectManagerEnv(ctx, server, cfg, env); err != nil {
 		return fmt.Errorf("injecting daemon environment: %w", err)
 	}
 	return nil
+}
+
+// InjectManagerEnv adds env to the systemd user manager's environment, so
+// units started afterwards inherit it. Like the daemon env, the values stay in
+// the manager's memory and never land on disk.
+func InjectManagerEnv(ctx context.Context, server incuscli.InstanceServer, cfg *config.MergedConfig, env map[string]string) error {
+	if len(env) == 0 {
+		return nil
+	}
+	_, err := incus.ExecWithStdin(ctx, server, cfg.ContainerName, incus.ExecOpts{},
+		incus.SuUserManager(cfg.User, "sh -s"), []byte(envInjectionScript(env)))
+	return err
 }
 
 // envInjectionScript builds the POSIX-sh snippet fed to the user manager: each

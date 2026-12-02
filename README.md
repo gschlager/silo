@@ -422,7 +422,7 @@ converters:
 - Secrets are resolved at session and setup time and passed as environment variables — never baked into the container or written to disk.
 - The [silo service](#the-silo-service) keeps the values it got from `op` in memory, so not every silo command (and every herdr reconnect) needs `op` and a 1Password approval again. The cache is cleared when the screen locks, before suspend, after 12 hours at the latest, and with `silo service forget`. Run that after rotating a PAT in 1Password, so the next session picks up the new one. The cache never reaches a container; see [The silo service](#the-silo-service) for why it doesn't weaken anything. Values for `op://` references in a project's `.silo.yml` (per-daemon `env:`, a project's agent `env:`) are cached for that project only, so a project can't pick up a value another project caused to be cached.
 - A [preset](#presets) can carry its own `secrets:` block, resolved the same way but scoped to the projects that opted into the preset with `use:`. Handy when several projects need the same reference and you'd rather not repeat it here.
-- Secrets reach `silo enter`/`silo run`, project setup, and [daemons](#daemons). Daemons get them because silo injects them into the systemd user manager when it starts the daemon (see Daemons) — still only in memory, never on disk.
+- Secrets reach `silo enter`/`silo run`, project setup, [herdr](#herdr) terminals, and [daemons](#daemons). Daemons and herdr's core get them because silo injects them into the systemd user manager when it starts the daemon (see Daemons) — still only in memory, never on disk.
 
 A project's entry is named like its container without `silo-`. A same-basename project that gets a suffixed container name uses that name for its secrets too.
 
@@ -699,7 +699,10 @@ container needs no sshd. When adding, hc copies its own herdr-core to
 `~/.local/bin` in the container and starts a core there, which owns the agent
 terminals. The core runs in a login shell as the agent user, with the
 project's secrets and every enabled agent's mode env, just like a `silo ra`
-session. `pass_env` is not used, because the terminals belong to herdr. The
+session. Newer herdr-core versions start the core with a fresh login shell's
+env instead, so `silo connect` also puts that env into the systemd user
+manager, which the core's unit inherits (in memory only, like for daemons).
+`pass_env` is not used, because the terminals belong to herdr. The
 core is long-running, so after changing secrets or `silo mode`, restart it with
 `hc machine update silo-myapp`.
 

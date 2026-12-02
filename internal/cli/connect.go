@@ -76,6 +76,14 @@ stdout.`,
 				maps.Copy(env, agentEnv)
 			}
 
+			// herdr-core 0.1.23 starts a new core with the env of a fresh login
+			// shell, not with the env it got from us, so secrets never reach its
+			// terminals that way. The core runs as a systemd user unit, though,
+			// and those inherit the user manager's env.
+			if err := provision.InjectManagerEnv(ctx, server, cfg, env); err != nil {
+				color.Warn("could not pass secrets to herdr: %v", err)
+			}
+
 			opts := incus.UserOpts(cfg.UserHome(), cfg.WorkspacePath())
 			opts.Env = env
 			color.Debug("exec %s -lc %q over stdio", cfg.ShellPath(), args[1])
