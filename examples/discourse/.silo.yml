@@ -12,8 +12,8 @@ image: fedora/45
 # corepack. Their setup commands run before the setup: list below.
 use:
   ruby:
-    versions: ["3.4"]
-    default: "3.4"
+    versions: ["4.0"]
+    default: "4.0"
   node:
 
 setup:
