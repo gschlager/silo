@@ -21,17 +21,27 @@ const (
 	incusAdminGroup    = "incus-admin"
 	cgroupRelativeLine = "lxc.cgroup.relative = 1"
 	defaultMemoryMax   = "80%"
+
+	// The subordinate ID range silo gives root for Incus, as the Incus docs
+	// suggest: one billion IDs starting at 1000000.
+	rootSubIDStart = 1000000
+	rootSubIDCount = 1000000000
 )
+
+var subIDFiles = []string{"/etc/subuid", "/etc/subgid"}
 
 func newSetupCmd() *cobra.Command {
 	var memoryMax string
 
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Prepare the host for silo (Incus access, init, firewall, memory cap)",
+		Short: "Prepare the host for silo (Incus access, subordinate IDs, init, firewall, memory cap)",
 		Long: `Prepare the Incus host for silo. Safe to run again, every step checks first.
 
   - Adds you to the ` + incusAdminGroup + ` group, so silo can talk to Incus.
+  - Gives root a range of subordinate user and group IDs in /etc/subuid and
+    /etc/subgid when it has none (Fedora only adds them for regular users).
+    Incus needs them to map the IDs of unprivileged containers.
   - Initializes Incus if it has no storage pool yet: a NAT bridge (` + incus.BridgeName + `),
     a default storage pool (a btrfs subvolume on btrfs, a directory otherwise)
     and a default profile using both. An existing setup is never changed.
@@ -56,6 +66,11 @@ Steps that need root shell out to sudo.`,
 			color.Status("Checking access to Incus...")
 			needsRelogin, err := ensureIncusAdmin()
 			if err != nil {
+				return err
+			}
+
+			color.Status("Checking subordinate IDs for Incus...")
+			if err := ensureRootSubIDs(); err != nil {
 				return err
 			}
 
@@ -166,6 +181,60 @@ func groupActive(gid string) bool {
 		return false
 	}
 	return slices.ContainsFunc(active, func(g int) bool { return strconv.Itoa(g) == gid })
+}
+
+// ensureRootSubIDs adds a subordinate ID range for root to /etc/subuid and
+// /etc/subgid when root has none. Incus builds the ID map for unprivileged
+// containers from root's entries there, and without them it can't create any
+// container ("System doesn't have a functional idmap setup"). A file that
+// doesn't exist is left alone, Incus then falls back to its own map. Incus
+// only reads the files when it starts, so it's restarted if it's running.
+func ensureRootSubIDs() error {
+	entry := fmt.Sprintf("root:%d:%d\n", rootSubIDStart, rootSubIDCount)
+	added := false
+	for _, path := range subIDFiles {
+		content, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", path, err)
+		}
+		if hasRootSubIDs(string(content)) {
+			continue
+		}
+		line := entry
+		if len(content) > 0 && !strings.HasSuffix(string(content), "\n") {
+			line = "\n" + line
+		}
+		if err := runSudo(line, "tee", "-a", path); err != nil {
+			return fmt.Errorf("adding subordinate IDs for root to %s: %w", path, err)
+		}
+		added = true
+	}
+	if !added {
+		color.Info("  Nothing to add, root has subordinate IDs or the system doesn't use them.")
+		return nil
+	}
+
+	if exec.Command("systemctl", "is-active", "--quiet", incusUnit).Run() == nil {
+		if err := runSudo("", "systemctl", "restart", incusUnit); err != nil {
+			return fmt.Errorf("restarting %s: %w", incusUnit, err)
+		}
+	}
+	return nil
+}
+
+// hasRootSubIDs reports whether a /etc/subuid or /etc/subgid file has an
+// entry for root, by name or by uid 0.
+func hasRootSubIDs(content string) bool {
+	for line := range strings.Lines(content) {
+		name, _, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if ok && (name == "root" || name == "0") {
+			return true
+		}
+	}
+	return false
 }
 
 // ensureIncusSocket makes sure incus.socket is enabled and listening. The RPM
