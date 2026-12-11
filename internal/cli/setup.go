@@ -64,7 +64,7 @@ Steps that need root shell out to sudo.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			color.Status("Checking access to Incus...")
-			needsRelogin, err := ensureIncusAdmin()
+			needsRestart, err := ensureIncusAdmin()
 			if err != nil {
 				return err
 			}
@@ -109,8 +109,8 @@ Steps that need root shell out to sudo.`,
 			color.Status("Configuring container cgroup placement...")
 			server, err := incus.Connect()
 			if err != nil {
-				if needsRelogin {
-					color.Warn("You're in %s, but it only takes effect after you log out and back in.", incusAdminGroup)
+				if needsRestart {
+					color.Warn("You're in %s, but it only takes effect after you restart your computer.", incusAdminGroup)
 					color.Info("Run silo setup again after that to finish the last step.")
 					return nil
 				}
@@ -127,8 +127,8 @@ Steps that need root shell out to sudo.`,
 			}
 
 			color.Success("Host setup complete.")
-			if needsRelogin {
-				color.Info("Log out and back in so the %s group takes effect.", incusAdminGroup)
+			if needsRestart {
+				color.Info("Restart your computer so the %s group takes effect.", incusAdminGroup)
 			}
 			color.Info("Already-running containers adopt the new cgroup on their next restart")
 			color.Info("(silo down && silo up). New containers are placed correctly right away.")
@@ -142,8 +142,14 @@ Steps that need root shell out to sudo.`,
 
 // ensureIncusAdmin adds the current user to the incus-admin group unless they
 // are already a member. It returns true when the group isn't active in this
-// session yet (just added, or added earlier without logging in again), because
-// a new group only applies to sessions started after that.
+// session yet (just added, or added earlier without a restart), because a new
+// group only applies to processes started after that.
+//
+// Logging out and back in is often not enough on a desktop: GNOME and KDE run
+// the session and the terminals under the systemd user manager, and that one
+// keeps running (with the old groups) as long as any process of the user is
+// left over (Fedora doesn't kill them on logout) or until 10 seconds after the
+// last session ended. So we tell the user to restart.
 func ensureIncusAdmin() (bool, error) {
 	if os.Geteuid() == 0 {
 		color.Info("  Running as root, no group needed.")

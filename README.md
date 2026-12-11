@@ -837,7 +837,7 @@ Silo isolates AI agents in Linux system containers (Incus/LXC) with kernel-level
 
 Run `silo setup` once on a new machine (it's safe to run again, every step checks first):
 
-- **Incus access**: adds you to the `incus-admin` group. Log out and back in afterwards.
+- **Incus access**: adds you to the `incus-admin` group. Restart your computer afterwards: on a desktop, logging out and back in usually isn't enough, because the systemd user manager that runs your session keeps going with the old groups.
 - **Subordinate IDs**: adds `root:1000000:1000000000` to `/etc/subuid` and `/etc/subgid` when root has no entry there (Fedora only adds entries for regular users), and restarts Incus if it's running. Incus needs them to map the IDs of unprivileged containers; without them every container creation fails with "System doesn't have a functional idmap setup".
 - **First-time init**: if Incus has no storage pool yet, it runs `incus admin init` with a NAT bridge (`incusbr0`), a default storage pool (a btrfs subvolume when `/var/lib/incus` is on btrfs, a plain directory otherwise) and a default profile using both. An existing Incus setup is never changed.
 - **Firewall**: when firewalld is running, puts `incusbr0` into the trusted zone so containers get DHCP, DNS and internet access.
