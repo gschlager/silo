@@ -125,7 +125,7 @@ func runAutoInit(ctx context.Context, cwd, agentName string) error {
 
 	// Ensure the agent mode directory exists (empty; never seeded from host).
 	agentCfg := cfg.Agents[agentName]
-	if err := agents.EnsureModeDir(agentName, agentCfg.Mode); err != nil {
+	if err := agents.EnsureModeDir(agentName, agentCfg.Mode, agentCfg.Links); err != nil {
 		return err
 	}
 

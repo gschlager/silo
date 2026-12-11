@@ -2,6 +2,7 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,28 +20,33 @@ func modeDir(agent, mode string) string {
 	return filepath.Join(config.GlobalConfigDir(), "agents", agent, mode)
 }
 
-// EnsureModeDir creates the mode directory if it doesn't exist. It deliberately
-// does NOT copy anything from the host: silo's isolation guarantee is that host
-// agent config and credentials never enter a container. The agent logs in on
-// first launch and that login state persists in the mode dir, shared across all
-// containers using the mode. Idempotent — does nothing if the dir already has content.
-func EnsureModeDir(agent, mode string) error {
+// EnsureModeDir creates the mode directory if it doesn't exist, plus the
+// source of each link rule that's missing there, so the symlinks in the
+// container never point to nothing. It deliberately does NOT copy anything
+// from the host: silo's isolation guarantee is that host agent config and
+// credentials never enter a container. The agent logs in on first launch and
+// that login state persists in the mode dir, shared across all containers
+// using the mode. Existing files are left alone.
+func EnsureModeDir(agent, mode string, links []config.LinkRule) error {
 	if err := config.ValidateAgentModePath(agent, mode); err != nil {
 		return err
 	}
 	modeDir := modeDir(agent, mode)
-
-	// Check if already populated (has any content beyond README).
-	if entries, err := os.ReadDir(modeDir); err == nil && hasNonREADME(entries) {
-		return nil
-	}
 
 	if err := os.MkdirAll(modeDir, 0700); err != nil {
 		return fmt.Errorf("creating mode dir for %s/%s: %w", agent, mode, err)
 	}
 
 	// Write a README so the directory doesn't look empty (hidden files).
-	writeREADME(modeDir, agent, mode)
+	if entries, err := os.ReadDir(modeDir); err == nil && len(entries) == 0 {
+		writeREADME(modeDir, agent, mode)
+	}
+
+	for _, link := range links {
+		if err := ensureLinkSource(modeDir, link.Source); err != nil {
+			return fmt.Errorf("preparing %s for %s/%s: %w", link.Source, agent, mode, err)
+		}
+	}
 	return nil
 }
 
@@ -53,14 +59,10 @@ func SetupAgentDirs(ctx context.Context, server incuscli.InstanceServer, contain
 		if !agent.Enabled || len(agent.Links) == 0 {
 			continue
 		}
-		if err := config.ValidateAgentModePath(name, agent.Mode); err != nil {
+		if err := EnsureModeDir(name, agent.Mode, agent.Links); err != nil {
 			return err
 		}
-
 		modeDir := modeDir(name, agent.Mode)
-		if err := os.MkdirAll(modeDir, 0700); err != nil {
-			return fmt.Errorf("creating mode dir for %q: %w", name, err)
-		}
 
 		// Mount the entire mode dir at /var/lib/silo/<agent>/. Persistent
 		// rootfs path — /run is a tmpfs that systemd remounts during boot,
@@ -93,6 +95,37 @@ func SetupAgentDirs(ctx context.Context, server incuscli.InstanceServer, contain
 		}
 	}
 	return nil
+}
+
+// ensureLinkSource creates a link's source in the mode dir when it's missing,
+// so the symlink in the container doesn't point to nothing. A fresh mode dir
+// is empty (nothing is copied from the host), and an agent can't create its
+// config dir through a dangling symlink. A source ending in "/" is a
+// directory, anything else a file; a .json file starts as "{}" so the agent
+// can parse it.
+func ensureLinkSource(modeDir, source string) error {
+	rel := strings.TrimRight(source, "/")
+	if !filepath.IsLocal(rel) {
+		return fmt.Errorf("link source %q must be a relative path inside the mode dir", source)
+	}
+	path := filepath.Join(modeDir, rel)
+	if _, err := os.Lstat(path); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	if strings.HasSuffix(source, "/") {
+		return os.MkdirAll(path, 0700)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	content := ""
+	if filepath.Ext(path) == ".json" {
+		content = "{}\n"
+	}
+	return os.WriteFile(path, []byte(content), 0600)
 }
 
 // InstallAgents runs deps and install commands for each enabled agent.
@@ -155,15 +188,6 @@ func CleanupContainerDirs(containerName string, purge bool) error {
 func execCmd(ctx context.Context, server incuscli.InstanceServer, container string, opts incus.ExecOpts, command []string) error {
 	color.Command(command[len(command)-1])
 	return incus.ExecStreaming(ctx, server, container, opts, command, color.DetailOut(), color.DetailErr())
-}
-
-func hasNonREADME(entries []os.DirEntry) bool {
-	for _, e := range entries {
-		if e.Name() != "README" {
-			return true
-		}
-	}
-	return false
 }
 
 func writeREADME(modeDir, agent, mode string) {

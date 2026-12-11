@@ -80,3 +80,47 @@ func TestCleanupContainerDirsMissing(t *testing.T) {
 		t.Errorf("expected nil for missing dir, got %v", err)
 	}
 }
+
+// A fresh mode dir is empty, so the link sources must be created before the
+// container's symlinks point at them, and existing ones must stay untouched.
+func TestEnsureLinkSource(t *testing.T) {
+	modeDir := t.TempDir()
+
+	if err := ensureLinkSource(modeDir, ".claude/"); err != nil {
+		t.Fatalf("dir source: %v", err)
+	}
+	if info, err := os.Stat(filepath.Join(modeDir, ".claude")); err != nil || !info.IsDir() {
+		t.Errorf(".claude/ should be a directory, got %v, %v", info, err)
+	}
+
+	if err := ensureLinkSource(modeDir, ".claude.json"); err != nil {
+		t.Fatalf("json source: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(modeDir, ".claude.json")); string(got) != "{}\n" {
+		t.Errorf(".claude.json = %q, want %q", got, "{}\n")
+	}
+
+	if err := ensureLinkSource(modeDir, "conf/settings.toml"); err != nil {
+		t.Fatalf("nested file source: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(modeDir, "conf", "settings.toml")); err != nil || len(got) != 0 {
+		t.Errorf("settings.toml = %q, %v, want an empty file", got, err)
+	}
+
+	existing := filepath.Join(modeDir, "state.json")
+	if err := os.WriteFile(existing, []byte(`{"logged_in":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureLinkSource(modeDir, "state.json"); err != nil {
+		t.Fatalf("existing source: %v", err)
+	}
+	if got, _ := os.ReadFile(existing); string(got) != `{"logged_in":true}` {
+		t.Errorf("existing file was changed to %q", got)
+	}
+
+	for _, bad := range []string{"../escape/", "/etc/passwd", ""} {
+		if err := ensureLinkSource(modeDir, bad); err == nil {
+			t.Errorf("ensureLinkSource(%q) should fail", bad)
+		}
+	}
+}

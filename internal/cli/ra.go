@@ -122,7 +122,7 @@ func execAgent(ctx context.Context, server incuscli.InstanceServer, cfg *config.
 
 	// Ensure the agent mode directory exists (empty; never seeded from host).
 	color.Debug("preparing agent dir for %s (mode=%s)", agentName, agentCfg.Mode)
-	if err := agents.EnsureModeDir(agentName, agentCfg.Mode); err != nil {
+	if err := agents.EnsureModeDir(agentName, agentCfg.Mode, agentCfg.Links); err != nil {
 		return err
 	}
 

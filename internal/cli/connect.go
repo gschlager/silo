@@ -66,7 +66,7 @@ stdout.`,
 				if !agentCfg.Enabled {
 					continue
 				}
-				if err := agents.EnsureModeDir(name, agentCfg.Mode); err != nil {
+				if err := agents.EnsureModeDir(name, agentCfg.Mode, agentCfg.Links); err != nil {
 					return err
 				}
 				agentEnv, err := provision.ResolveAgentEnv(cfg.ContainerName, agentCfg)

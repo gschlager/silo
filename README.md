@@ -627,7 +627,7 @@ Note that this scopes *naming*, not *access*: the manager environment is shared,
 
 Silo manages agent credentials in its own directory (`~/.config/silo/agents/<name>/<mode>/`), separate from your host's agent config. This means agents inside containers can't access or modify your host's settings.
 
-**First run**: The mode directory starts empty — silo never copies your host's agent config or credentials into a container. The agent prompts you to log in on first launch; the resulting credentials are written into the mounted mode directory and are then immediately visible to every container that uses the same mode, so you only log in once per mode.
+**First run**: The mode directory starts out with only empty versions of the linked files and directories (e.g. an empty `.claude/` and a `{}` `.claude.json`), so the symlinks in the container point at something — silo never copies your host's agent config or credentials into a container. The agent prompts you to log in on first launch; the resulting credentials are written into the mounted mode directory and are then immediately visible to every container that uses the same mode, so you only log in once per mode.
 
 **How syncing works**:
 
